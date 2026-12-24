@@ -1,0 +1,46 @@
+# Python virtual environments
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Datasets (keep folder structure, ignore large raw/generated files)
+data/raw/
+data/processed/
+data/synthetic/
+*.zip
+*.tar.gz
+*.npz
+*.npy
+*.mat
+*.h5
+*.hdf5
+*.wav
+*.flac
+
+# Model checkpoints & logs
+checkpoints/
+runs/
+logs/
+wandb/
+*.pt
+*.pth
+*.ckpt
+*.onnx
+
+# Secrets & local config
+.env
+.env.*
+!.env.example
+
+# IDE / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
