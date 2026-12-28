@@ -1,70 +1,82 @@
-# Setup & Command Reference (Windows)
+# Setup, Training, Evaluation & Demo Commands (Windows)
 
-## 1. Create & Activate `.venv`
+## 1. Environment & CUDA (Verified)
 
-**PowerShell:**
+Detected GPU: **NVIDIA GeForce RTX 4060 Laptop GPU (8 GB VRAM)**
+
 ```powershell
-py -3 -m venv .venv
+# Activate .venv
 .\.venv\Scripts\Activate.ps1
-```
-*(If PowerShell blocks script activation, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once and retry.)*
 
-**Command Prompt (CMD):**
-```cmd
-py -3 -m venv .venv
-.venv\Scripts\activate.bat
+# Verify CUDA is active
+python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'NO GPU')"
+
+# One-time install for H.264 MP4 animation export
+pip install imageio-ffmpeg
 ```
 
-Or run the bundled helper script to create `.venv`, upgrade `pip`, and install dependencies in one step:
+## 2. Training Commands
+
+### A. Unified Cross-Hardware `ResUNet2D` (3.11M params, `fp16` AMP)
 ```powershell
-.\setup_venv.ps1
+python -m src.train_csi --mode unified_csi --arch resunet2d --epochs 60 --batch-size 32 --require-cuda --out checkpoints\csi_unified_2d_best.pt
+```
+Resume from checkpoint:
+```powershell
+python -m src.train_csi --mode unified_csi --arch resunet2d --resume checkpoints\csi_unified_2d_best.pt --epochs 60 --batch-size 32 --require-cuda
 ```
 
-## 2. Install Dependencies
-
+### B. Unified Cross-Hardware `ResUNet1DPro`
 ```powershell
-python -m pip install --upgrade pip
-pip install -r requirements.txt
+python -m src.train_csi --mode unified_csi --arch resunet1d_pro --epochs 80 --batch-size 32 --require-cuda --out checkpoints\csi_unified_csi_best.pt
 ```
 
-## 3. Generate Synthetic Signals
-
+### C. Single-Dataset Runs & Sanity Checks
 ```powershell
-# Fast default (5,000 pairs, ~82 MB uncompressed)
-python scripts/generate_synthetic.py --samples 5000 --length 2048 --fs 500
+# Real UT-HAR
+python -m src.train_csi --mode real_ut_har --ut-har-train data/raw/csi/UT_HAR/data/X_train.csv --ut-har-val data/raw/csi/UT_HAR/data/X_val.csv --epochs 50 --batch-size 64 --require-cuda
 
-# Larger fixed set (e.g., 50,000 pairs, ~819 MB uncompressed)
-python scripts/generate_synthetic.py --samples 50000 --length 2048 --fs 500
+# Combined NTU-Fi (342 channels)
+python -m src.train_csi --mode real_ntu_fi --epochs 30 --batch-size 32 --require-cuda
+
+# Synthetic CSI (0 GB disk)
+python -m src.train_csi --mode synthetic_csi --subcarriers 30 --time-len 256 --train-samples 20000 --val-samples 2000 --epochs 20 --batch-size 64 --require-cuda
 ```
 
-Flags:
-- `--samples`: number of `(noisy, clean)` pairs
-- `--length`: window length in samples (default `2048`)
-- `--fs`: sampling frequency in Hz (default `500.0`)
-- `--seed`: RNG seed (default `42`)
-- `--out`: output `.npz` path (default `data/synthetic/synthetic_signals.npz`)
+## 3. Evaluation & Per-Dataset Benchmarking
 
-## 4. Download Public Real-World Datasets
+Score each dataset separately (no `Widardata` dilution) against the classical DSP baseline:
+```powershell
+python -m src.eval_csi --checkpoint checkpoints\csi_unified_csi_best.pt --arch resunet1d_pro --max-samples 250 --out checkpoints\eval_1d_pro.json
+python -m src.eval_csi --checkpoint checkpoints\csi_unified_2d_best.pt --arch resunet2d --max-samples 250 --out checkpoints\eval_2d.json
+```
+*(Add `--skip-dsp` for a fast model-only run.)*
+
+## 4. Extreme Interference Stress Test (JSON + PNG + Live MP4 Reel)
+
+Runs 6 brutal scenarios (`extreme_awgn`, `inband_fan_clutter`, `agc_step_bursts`, `packet_dropout`, `two_person_overlap`, `full_hell_mode`) and automatically opens the saved `.mp4`:
+```powershell
+python -m src.stress_test_csi --checkpoint checkpoints\csi_unified_2d_best.pt --arch resunet2d --num-samples 60
+python -m src.stress_test_csi --checkpoint checkpoints\csi_unified_csi_best.pt --arch resunet1d_pro --num-samples 60
+```
+*(Flags: `--no-show` to skip auto-open, `--no-video` to skip MP4 rendering.)*
+
+## 5. Visualizations & Concept MP4 Demo
 
 ```powershell
-# Download MIT-BIH Arrhythmia + NSTDB real noise + CWRU vibration
-python scripts/download_data.py --datasets mitdb nstdb cwru
+# Static 2D heatmaps + 2D FFT spectra + 3D surfaces on unseen UT-HAR
+python -m src.visualize_2d --checkpoint checkpoints\csi_unified_2d_best.pt --arch resunet2d --sample-idx 0 --out checkpoints\before_after_2d_full.png
 
-# Optional: VoiceBank+DEMAND 16 kHz speech via Hugging Face
-python scripts/download_data.py --datasets voicebank
-
-# Everything supported by the script
-python scripts/download_data.py --datasets all
+# Live packet-sweeping MP4 demo on real unseen UT-HAR CSI
+python -m src.animate_csi --checkpoint checkpoints\csi_unified_2d_best.pt --arch resunet2d --out checkpoints\csi_2d_demo.mp4
+python -m src.animate_csi --checkpoint checkpoints\csi_unified_csi_best.pt --arch resunet1d_pro --out checkpoints\csi_1d_demo.mp4
 ```
 
-If an earlier download left a `0`-byte file (for example `data/raw/nstdb.zip`), delete that empty file before re-running `download_data.py` so the script doesn't skip it.
+## 6. Commit Progress
 
-For **DeepSig RadioML 2018.01A** (~20 GB HDF5), download manually from [DeepSig Datasets](https://www.deepsig.ai/datasets/) or via Kaggle (`kaggle datasets download -d pinxau1000/radioml2018`) into `data/raw/radioml/`.
-
-## 5. Check Your PC RAM & Free Disk Space
-
+`.gitignore` excludes `.venv/`, `data/raw/`, `data/synthetic/`, and `checkpoints/`. Stage explicitly so stray OS folders (like `Microsoft/`) are not committed:
 ```powershell
-$os = Get-CimInstance Win32_OperatingSystem
-$d = Get-PSDrive C
-"RAM Total: $([math]::Round($os.TotalVisibleMemorySize/1MB,1)) GB | Free C: $([math]::Round($d.Free/1GB,1)) GB"
+git status
+git add README.md docs/ src/
+git commit -m "Add ResUNet2D, per-dataset eval, extreme stress test, MP4 demos, and updated docs"
 ```

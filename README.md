@@ -1,55 +1,46 @@
-# Signal Processing AI — Deep Learning Signal Filtering & Treatment
+# Through-Wall Wi-Fi CSI Signal Filtering AI
 
-A modular PyTorch project for deep learning 1D signal denoising, filtering, and treatment across multiple domains (biomedical, vibration, audio, RF, and synthetic signals), benchmarked against classical DSP filters (Butterworth, Notch, Savitzky–Golay, Wavelet).
+A modular PyTorch project for filtering noisy **Wi-Fi Channel State Information (CSI)** coming from routers/NICs to isolate subtle human reflections through walls (presence, motion, walking, falls, and breathing).
+
+Each CSI packet captures complex channel response across **antennas × OFDM subcarriers × time**. This project pairs **classical RF/CSI sanitization** with **deep learning denoising** (`ResUNet1D`, `ResUNet1DPro`, and `ResUNet2D`) to strip out wall-multipath clutter, slow drift, burst spikes, packet dropouts, and low-SNR thermal noise.
 
 ## Project Structure
 
 ```text
 signal processing ai/
-├── configs/                 # YAML configs (sampling rate, filter params, model, training)
+├── .venv/                       # Windows Python virtual environment
+├── checkpoints/                 # Saved .pt weights, PNG plots, JSON evals, MP4 reels (gitignored)
 ├── data/
-│   ├── raw/                 # Downloaded public datasets (never modified)
-│   │   ├── mitdb/           # MIT-BIH Arrhythmia Database (ECG, 360 Hz)
-│   │   ├── nstdb/           # MIT-BIH Noise Stress Test Database (real ECG noise)
-│   │   ├── cwru/            # CWRU Bearing Vibration (.mat, 12 kHz / 48 kHz)
-│   │   └── voicebank/       # VoiceBank+DEMAND 16kHz speech denoising (optional)
-│   ├── synthetic/           # Generated paired (noisy, clean) signals (.npz)
-│   └── processed/           # Unified normalized windows for training
-├── scripts/
-│   ├── generate_synthetic.py # Generate multi-type clean + corrupted signal pairs
-│   └── download_data.py      # Download MIT-BIH, NSTDB, CWRU, and optional VoiceBank
+│   ├── raw/csi/                 # SenseFi (UT-HAR, NTU-Fi_HAR, NTU-Fi-HumanID), Widar 3.0
+│   ├── synthetic/               # Auxiliary synthetic archive (gitignored)
+│   └── processed/               # Optional preprocessed tensors (gitignored)
+├── docs/
+│   ├── 01_architecture.md       # Wi-Fi CSI pipeline, models (1D/2D), losses, metrics
+│   ├── 02_datasets.md           # CSI dataset sources, local status, and sizing
+│   ├── 03_setup_and_commands.md # Exact Windows commands (train, eval, stress test, MP4)
+│   ├── 04_wifi_csi_through_wall.md # Domain deep dive on through-wall CSI challenges
+│   ├── 05_results.md            # Verified checkpoints, training logs, and benchmark tables
+│   └── 06_math_behind_csi_filtering.md # Mathematical formulation of CSI filtering
+├── scripts/                     # Legacy/helper data scripts
 ├── src/
-│   ├── dsp/                 # Classical baselines (Butterworth, Notch, Wavelet, FFT/STFT)
-│   ├── datasets/            # PyTorch Dataset loaders & augmentations
-│   ├── models/              # 1D U-Net, Denoising Autoencoder, TCN/BiGRU
-│   ├── losses/              # Hybrid Time + Multi-Resolution STFT + SNR loss
-│   └── metrics/             # ΔSNR, RMSE, PRD, Pearson correlation
-├── notebooks/
+│   ├── datasets/                # UT-HAR, NTU-Fi, Widar 3.0, unified & synthetic CSI loaders
+│   ├── dsp/                     # Clutter removal, Hampel, phase sanitization, Butterworth
+│   ├── losses/                  # HybridSignalLoss (Time + STFT magnitude)
+│   ├── metrics/                 # SNR, ΔSNR, RMSE, PRD%, Pearson correlation
+│   ├── models/                  # ResUNet1D, ResUNet1DPro, ResUNet2D
+│   ├── train.py                 # Generic 1D synthetic sanity-check trainer
+│   ├── train_csi.py             # Main CSI trainer (1D / 1D Pro / 2D, AMP, resume)
+│   ├── eval_csi.py              # Per-dataset benchmark vs. classical DSP baseline
+│   ├── stress_test_csi.py       # 6-scenario extreme interference test + PNG/JSON/MP4 reel
+│   ├── animate_csi.py           # Live packet-sweeping MP4 demo on real unseen CSI
+│   ├── visualize_before_after.py # 1D/2D before-after comparison figure
+│   └── visualize_2d.py          # True 2D heatmaps, 2D FFT spectra, and 3D surfaces
 ├── requirements.txt
+├── setup_venv.ps1
 └── README.md
 ```
 
-## Quick Start — Getting the Data
+## Documentation
 
-1. Install dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-2. Generate the synthetic paired dataset (instant ground truth for testing filters):
-   ```bash
-   python scripts/generate_synthetic.py --samples 5000 --length 2048 --fs 500
-   ```
-
-3. Download all freely accessible real-world datasets (MIT-BIH + NSTDB + CWRU):
-   ```bash
-   python scripts/download_data.py --datasets mitdb nstdb cwru
-   ```
-
-4. Optional large datasets:
-   - **VoiceBank+DEMAND 16 kHz (speech, ~1.5 GB via Hugging Face):**
-     ```bash
-     python scripts/download_data.py --datasets voicebank
-     ```
-   - **DeepSig RadioML 2018.01A (RF complex I/Q, ~20 GB):**
-     Download manually from [DeepSig Datasets](https://www.deepsig.ai/datasets/) or via Kaggle CLI (`kaggle datasets download -d pinxau1000/radioml2018`) into `data/raw/radioml/`.
+- Start with [docs/03_setup_and_commands.md](docs/03_setup_and_commands.md) for training, evaluation, stress testing, and MP4 demo commands.
+- See [docs/05_results.md](docs/05_results.md) for all verified checkpoints and experiment logs.

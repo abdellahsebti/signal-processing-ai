@@ -1,48 +1,39 @@
-# Architecture & Project Design
+# Architecture & Filtering Strategy (Through-Wall Wi-Fi CSI)
 
 ## Core Idea
 
-A modular **deep learning 1D signal processing & filtering pipeline** in PyTorch that takes raw, noisy waveforms, denoises/filters them, and benchmarks directly against classical DSP baselines (Butterworth bandpass, notch, Savitzky–Golay, wavelet thresholding).
+Train a modular PyTorch model that filters noisy **Wi-Fi Channel State Information (CSI)** from commodity routers/NICs (or ESP32 boards) to reveal weak human reflections behind walls—preserving motion, walking, fall, and breathing signatures while stripping away RF clutter and hardware noise.
 
-The neural filter combines two complementary views:
-- **Time-domain modeling** (1D Residual U-Net, Denoising Autoencoder, or TCN/BiGRU) to preserve sharp transients, peaks, and phase without ringing artifacts.
-- **Time–frequency awareness** (Multi-Resolution STFT loss) so the model suppresses noise bands while preserving spectral energy instead of merely over-smoothing the waveform.
+Unlike single-channel audio or ECG, Wi-Fi CSI is a **multi-channel matrix** shaped:
+- **Unified tensor shape:** `(90, 256)` — `(subcarriers, packets/time)`, power-of-2 time length for clean U-Net pooling.
+- **2D / frequency view:** 2D subcarrier × time amplitude matrices and centered 2D FFT Doppler × spatial-frequency spectra.
+
+## Noise Sources Targeted
+
+1. **Static multipath clutter**: strong constant reflections from walls, floors, and furniture that drown out small moving targets.
+2. **Phase & slow amplitude drift**: Carrier Frequency Offset (CFO), Sampling Frequency Offset (SFO), and low-frequency wander.
+3. **Burst / impulsive spikes & AGC jumps**: sudden hardware gain changes and competing Wi-Fi interference.
+4. **Wall-attenuation thermal noise**: very low SNR after passing through brick or concrete.
+5. **Hard out-of-distribution interference** (tested in `src/stress_test_csi.py`): in-band fan clutter, 25% packet dropout, and overlapping second-person reflections.
 
 ## End-to-End Pipeline
 
-1. **Data & Noise Modeling**: Segment continuous signals into fixed overlapping windows, normalize (saving scale factors for exact reconstruction), and build paired `(noisy, clean)` examples across white Gaussian noise, 50/60 Hz powerline hum, baseline drift, electrode motion, muscle artifacts, and impulsive spikes.
-2. **Classical DSP Baselines (`src/dsp/`)**: Implement standard Butterworth bandpass, notch, FIR/IIR, Savitzky–Golay, and wavelet thresholding filters to establish a quantitative baseline floor.
-3. **Deep Learning Model (`src/models/`)**: Start with a **1D Residual U-Net** (multi-scale skip connections, fast convergence) and expand to TCN/BiGRU or spectral architectures as needed.
-4. **Hybrid Loss (`src/losses/`)**: Combine time-domain reconstruction loss (L1/MSE), SNR loss, and Multi-Resolution STFT magnitude loss.
-5. **Evaluation & Ablation (`src/metrics/`)**: Benchmark ΔSNR, RMSE, PRD (Percent Root-mean-square Difference), Pearson correlation, and inference latency across input SNR levels from −5 dB to +20 dB.
-6. **Inference / Demo (`app/` & `scripts/infer.py`)**: Load a trained checkpoint, compare raw vs. classical DSP vs. DL output, and visualize waveform + FFT spectrum side by side.
-
-## Target Directory Structure
-
-```text
-signal processing ai/
-├── .venv/                   # Windows Python virtual environment
-├── configs/                 # YAML configs (sampling rate, filter params, model, training)
-├── data/
-│   ├── raw/                 # Original downloaded datasets (never modified)
-│   │   ├── mitdb/           # MIT-BIH Arrhythmia Database (ECG, 360 Hz)
-│   │   ├── nstdb/           # MIT-BIH Noise Stress Test Database (real ECG noise)
-│   │   ├── cwru/            # CWRU Bearing Vibration (.mat, 12 kHz / 48 kHz)
-│   │   └── voicebank/       # VoiceBank+DEMAND 16 kHz speech denoising (optional)
-│   ├── synthetic/           # Fixed synthetic validation/test pairs (.npz)
-│   └── processed/           # Unified normalized windows for training
-├── docs/                    # Project documentation
-├── scripts/
-│   ├── generate_synthetic.py # Generate paired synthetic (noisy, clean) signals
-│   └── download_data.py      # Download MIT-BIH, NSTDB, CWRU, VoiceBank+DEMAND
-├── src/                     # Planned core package
-│   ├── dsp/                 # Classical baselines
-│   ├── datasets/            # PyTorch Dataset loaders (including on-the-fly synthetic)
-│   ├── models/              # 1D U-Net, Autoencoder, TCN/BiGRU
-│   ├── losses/              # Hybrid Time + STFT + SNR loss
-│   └── metrics/             # ΔSNR, RMSE, PRD, correlation
-├── notebooks/               # EDA, spectrum plots, failure analysis
-├── requirements.txt
-├── setup_venv.ps1
-└── README.md
-```
+1. **Classical DSP Sanitization (`src/dsp/`)** — deterministic preprocessing & baseline:
+   - **Static clutter subtraction** (per-subcarrier mean removal).
+   - **Hampel filter** across time per subcarrier to remove impulsive AGC spikes.
+   - **Phase unwrapping & linear calibration** across subcarriers (`sanitize_phase`).
+   - **Zero-phase Butterworth bandpass** (`0.15–20.0 Hz` by default at `100 Hz` sampling rate).
+2. **Data & Noise Augmentation (`src/datasets/`)**:
+   - **Unified cross-hardware dataset (`unified_csi.py`)**: merges `UT-HAR`, `NTU-Fi_HAR`, `NTU-Fi-HumanID`, `Widardata` BVP CSVs, and on-the-fly synthetic Wi-Fi CSI, resizing all inputs to `(90, 256)` with DC offset removal prior to normalization.
+   - **Dynamic noise (`dynamic_noise=True`)** during training redraws noise each epoch; validation stays deterministic (`dynamic_noise=False`).
+3. **Deep Learning Models (`src/models/`)**:
+   - **`ResUNet1D`**: multi-channel 1D Residual U-Net baseline (`C=1` synthetic or `C=90` real).
+   - **`ResUNet1DPro`**: scaled 1D Residual U-Net trained across unified multi-hardware CSI (`checkpoints/csi_unified_csi_best.pt`).
+   - **`ResUNet2D`** (`src/models/unet2d.py`): 2D Residual U-Net (`3,109,025` params at `base_channels=32`) using `Conv2d` + `GroupNorm` + `SiLU` + `SEBlock2D` to model joint subcarrier × time patterns directly.
+4. **Hybrid Loss (`src/losses/`)**:
+   - `HybridSignalLoss(time_weight=1.0, stft_weight=0.25)` combining time-domain reconstruction error with STFT magnitude fidelity.
+   - Optimized with `AdamW(weight_decay=1e-4)` and `CosineAnnealingLR`, using `fp16` AMP on CUDA.
+5. **Evaluation, Stress Testing & Visualization**:
+   - **`src/eval_csi.py`**: per-dataset benchmark (`UT-HAR`, `NTU-Fi_HAR`, `NTU-Fi-HumanID`, `Widardata`, `Synthetic`) comparing Raw vs. Classical DSP vs. AI model (`SNR`, `ΔSNR`, `RMSE`, `PRD%`, Pearson `corr`).
+   - **`src/stress_test_csi.py`**: 6 extreme interference scenarios (`extreme_awgn`, `inband_fan_clutter`, `agc_step_bursts`, `packet_dropout`, `two_person_overlap`, `full_hell_mode`) with JSON, PNG summary, and live-sweeping MP4 reel.
+   - **`src/visualize_2d.py` & `src/animate_csi.py`**: static 2D/2D-FFT/3D plots and live packet-by-packet MP4 demo on real unseen `UT-HAR` samples.
