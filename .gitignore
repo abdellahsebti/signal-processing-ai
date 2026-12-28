@@ -24,12 +24,10 @@ data/synthetic/
 *.wav
 *.flac
 
-# Model checkpoints & logs
-checkpoints/
+# Model checkpoints & logs (checkpoints/ and .pt intentionally tracked)
 runs/
 logs/
 wandb/
-*.pt
 *.pth
 *.ckpt
 *.onnx
@@ -44,3 +42,5 @@ wandb/
 .idea/
 Thumbs.db
 .DS_Store
+*.mp4
+*.mp4
