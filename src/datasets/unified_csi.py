@@ -245,16 +245,17 @@ class UnifiedCSIDataset(Dataset):
         noisy = _add_through_wall_noise(rng, clean, fs=self.fs, hard_aug=self.hard_aug)
 
         if self.hard_aug and rng.random() < 0.30:
-            # Mix in a second person's CSI (same frequency band) for source-separation training
-            if self.ut_har_data is not None and len(self.ut_har_data) > 1:
-                other_idx = int(rng.integers(0, len(self.ut_har_data)))
-                other_raw = self.ut_har_data[other_idx]
-                other_clean = _normalize_csi(_resize_csi(other_raw, self.target_c, self.target_t))
-            else:
-                _, other_sim = simulate_csi_pair(rng, num_subcarriers=30, time_len=self.target_t, fs=self.fs)
-                other_clean = _normalize_csi(_resize_csi(other_sim, self.target_c, self.target_t))
-            mix_amp = float(rng.uniform(0.30, 0.70))
-            noisy = (noisy + mix_amp * other_clean)
+            # Mix in a 2nd person (and 50% of the time a 3rd person -> 15% crowd overlap)
+            def _sample_person() -> np.ndarray:
+                if self.ut_har_data is not None and len(self.ut_har_data) > 1:
+                    o_idx = int(rng.integers(0, len(self.ut_har_data)))
+                    return _normalize_csi(_resize_csi(self.ut_har_data[o_idx], self.target_c, self.target_t))
+                _, o_sim = simulate_csi_pair(rng, num_subcarriers=30, time_len=self.target_t, fs=self.fs)
+                return _normalize_csi(_resize_csi(o_sim, self.target_c, self.target_t))
+
+            noisy = noisy + float(rng.uniform(0.30, 0.70)) * _sample_person()
+            if rng.random() < 0.50:
+                noisy = noisy + float(rng.uniform(0.25, 0.55)) * _sample_person()
             noisy = (noisy - noisy.mean(axis=-1, keepdims=True)).astype(np.float32)
 
         return torch.from_numpy(noisy), torch.from_numpy(clean)

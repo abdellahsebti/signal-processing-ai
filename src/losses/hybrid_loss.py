@@ -58,16 +58,30 @@ class HybridSignalLoss(nn.Module):
         stft_weight: float = 0.25,
         corr_weight: float = 0.0,
         grad_weight: float = 0.0,
+        mask_weight: float = 0.0,
     ):
         super().__init__()
         self.time_weight = time_weight
         self.stft_weight = stft_weight
         self.corr_weight = corr_weight
         self.grad_weight = grad_weight
+        self.mask_weight = mask_weight
         self.stft_loss = MultiResSTFTLoss()
 
-    def forward(self, pred: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
-        loss = self.time_weight * F.l1_loss(pred, target)
+    def forward(
+        self,
+        pred: torch.Tensor,
+        target: torch.Tensor,
+        noisy: torch.Tensor | None = None,
+    ) -> torch.Tensor:
+        if self.mask_weight > 0.0 and noisy is not None:
+            # Up-weight L1 loss on dropped packets and dead subcarrier bands (|noisy| ≈ 0)
+            is_missing = (noisy.abs() <= 1e-5).to(pred.dtype)
+            w = 1.0 + self.mask_weight * is_missing
+            l1 = (w * (pred - target).abs()).mean()
+        else:
+            l1 = F.l1_loss(pred, target)
+        loss = self.time_weight * l1
         if self.stft_weight > 0.0:
             loss = loss + self.stft_weight * self.stft_loss(pred, target)
         if self.corr_weight > 0.0:

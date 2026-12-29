@@ -223,6 +223,31 @@ Fine-tuned 15 epochs from `csi_2d_pro_best.pt` with `--hard-aug` (12% clean pass
 
 ---
 
+## Stage-3 Polish 13-Scenario Stress Test — `ResUNet2DPro Stage 3` (`csi_2d_pro_stage3_best.pt`, NEW BEST)
+
+Polished 8 epochs from `csi_2d_pro_hardhell_best.pt` with **zero `Widardata`** (real CSI only + synthetic), 3-person crowd overlap (`15%`), `--mask-loss-weight 2.0`, `--ema-decay 0.999`, `--grad-clip 1.0`, `lr=1e-4`:
+- Monotonic EMA validation loss every epoch: **`0.5443 → 0.5392`** (Epochs `01/08` through `08/08` all saved).
+- `unified_csi` validation benchmark: Raw `SNR=+14.85 dB` (`RMSE=1.1968`, `Corr=0.5618`) | DSP `SNR=−2.07 dB` (`RMSE=1.3493`, `Corr=0.3949`) | **`resunet2d_pro` `SNR=+10.34 dB` (`RMSE=0.4958`, `Corr=0.8238`)**.
+- **Beats `csi_2d_pro_hardhell_best.pt` on 11 of 13 scenarios** — new flagship checkpoint to share and deploy (`--arch resunet2d_pro --base-channels 64`).
+
+| Scenario | Raw SNR | DSP ΔSNR | DSP r | DL SNR | DL ΔSNR | DL RMSE | DL r | vs. Stage 2 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Extreme AWGN (−6 dB) | −5.98 dB | +0.72 dB | 0.325 | +5.97 dB | **+11.95 dB** | 0.5254 | 0.831 | +0.01 dB |
+| In-band Fan Clutter | +3.40 dB | −3.65 dB | 0.543 | +9.26 dB | **+5.86 dB** | 0.3521 | 0.933 | +0.01 dB |
+| AGC Step + 12 Bursts | −2.26 dB | +0.52 dB | 0.618 | +8.89 dB | **+11.15 dB** | 0.3689 | 0.942 | −0.16 dB |
+| 25% Packet Dropout | +6.45 dB | −5.88 dB | 0.484 | +8.47 dB | **+2.02 dB** | 0.3841 | 0.920 | **+0.08 dB** |
+| 2-Person Overlap | +1.39 dB | −2.30 dB | 0.509 | +3.97 dB | **+2.58 dB** | 0.6367 | 0.787 | **+0.05 dB** |
+| **FULL HELL MODE** | −9.80 dB | +1.01 dB | 0.240 | +2.69 dB | **+12.49 dB** | 0.7439 | 0.674 | +0.02 dB |
+| **Clean Pass-Through** | +120.00 dB | −117.80 dB | 0.667 | **+40.93 dB** | −79.07 dB | **0.0103** | **1.000** | **+1.46 dB** |
+| 30% Dead Subcarriers | +3.32 dB | −2.64 dB | 0.507 | +5.49 dB | **+2.17 dB** | 0.5421 | 0.834 | **+0.05 dB** |
+| BLE Chirp Jammer | +1.68 dB | −2.24 dB | 0.527 | +7.59 dB | **+5.91 dB** | 0.4295 | 0.896 | **+0.07 dB** |
+| 50% Packet Dropout | +3.10 dB | −3.61 dB | 0.334 | +4.33 dB | **+1.23 dB** | 0.6096 | 0.794 | **+0.06 dB** |
+| **ADC Saturation Clip** | +3.17 dB | −2.65 dB | 0.525 | **+5.93 dB** | **+2.76 dB** | **0.5097** | **0.858** | **+0.12 dB** |
+| 3-Person Crowd | +0.23 dB | −1.82 dB | 0.476 | +3.73 dB | **+3.50 dB** | 0.6552 | 0.769 | **+0.05 dB** |
+| **ULTRA HELL MODE** | −11.09 dB | +1.33 dB | 0.123 | +0.61 dB | **+11.70 dB** | 0.9367 | 0.435 | −0.04 dB |
+
+---
+
 ## Research Paper Discussion: Why Deep 2D Residual Denoising Outperforms Classical & High-End Filters
 
 Conventional signal filters—ranging from standard designs (Butterworth/bandpass, moving average, median, Savitzky–Golay) to advanced model-based estimators (Kalman, Wiener, wavelet thresholding, adaptive LMS)—rely on fixed structural assumptions: that interference occupies a separate frequency band from the signal of interest, follows stationary Gaussian statistics, and arrives without missing observations. Real-world Wi-Fi Channel State Information (CSI) routinely violates all three assumptions simultaneously.

@@ -9,6 +9,9 @@ Examples:
 """
 
 import argparse
+import copy
+from datetime import datetime
+import json
 from pathlib import Path
 import time
 import numpy as np
@@ -100,6 +103,11 @@ def main():
     parser.add_argument("--hard-aug", action="store_true", help="Enable hard corruptions (dropout, fan clutter, AGC step, 2-person overlap, hell stack).")
     parser.add_argument("--corr-weight", type=float, default=0.0, help="Weight for Pearson correlation shape loss (1 - r).")
     parser.add_argument("--grad-weight", type=float, default=0.0, help="Weight for 2D time+subcarrier gradient edge loss.")
+    parser.add_argument("--mask-loss-weight", type=float, default=0.0, help="Extra L1 weight on dropped/dead zero cells (e.g. 2.0).")
+    parser.add_argument("--mask-channel", action="store_true", help="Add 4th binary valid-data mask channel (ResUNet2DPro only; new runs only).")
+    parser.add_argument("--noise-gate", action="store_true", help="Add SNR-aware scalar residual gate (ResUNet2DPro only; new runs only).")
+    parser.add_argument("--ema-decay", type=float, default=0.999, help="EMA weight decay (0 to disable).")
+    parser.add_argument("--grad-clip", type=float, default=1.0, help="Max gradient L2 norm (0 to disable).")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
 
@@ -173,7 +181,12 @@ def main():
     if args.arch == "resunet1d_pro":
         model = ResUNet1DPro(in_channels=in_channels, base_channels=args.base_channels).to(device)
     elif args.arch == "resunet2d_pro":
-        model = ResUNet2DPro(in_channels=in_channels, base_channels=args.base_channels).to(device)
+        model = ResUNet2DPro(
+            in_channels=in_channels,
+            base_channels=args.base_channels,
+            use_mask_channel=args.mask_channel,
+            use_noise_gate=args.noise_gate,
+        ).to(device)
     elif args.arch == "resunet2d":
         model = ResUNet2D(in_channels=in_channels, base_channels=args.base_channels).to(device)
     else:
@@ -185,8 +198,16 @@ def main():
         stft_weight=0.25,
         corr_weight=args.corr_weight,
         grad_weight=args.grad_weight,
+        mask_weight=args.mask_loss_weight,
     )
-    print(f"Loss weights -> time=1.0 | stft=0.25 | corr={args.corr_weight} | grad={args.grad_weight}", flush=True)
+    print(
+        f"Loss weights -> time=1.0 | stft=0.25 | corr={args.corr_weight} | grad={args.grad_weight} | mask={args.mask_loss_weight}",
+        flush=True,
+    )
+    print(
+        f"Stability -> ema_decay={args.ema_decay} | grad_clip={args.grad_clip} | mask_ch={args.mask_channel} | noise_gate={args.noise_gate}",
+        flush=True,
+    )
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=args.epochs)
     scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
@@ -198,6 +219,28 @@ def main():
         ckpt_dir = Path("checkpoints")
         ckpt_dir.mkdir(parents=True, exist_ok=True)
         best_path = ckpt_dir / f"csi_{args.mode}_best.pt"
+    meta_path = best_path.with_suffix(".json")
+
+    def _save_meta(epoch_num: int, tr_loss: float | None, v_loss: float) -> None:
+        meta_path.write_text(
+            json.dumps(
+                {
+                    "checkpoint": str(best_path),
+                    "arch": args.arch,
+                    "epoch": epoch_num,
+                    "train_loss": round(tr_loss, 6) if tr_loss is not None else None,
+                    "val_loss": round(v_loss, 6),
+                    "ema_decay": args.ema_decay,
+                    "grad_clip": args.grad_clip,
+                    "mask_channel": args.mask_channel,
+                    "noise_gate": args.noise_gate,
+                    "mask_loss_weight": args.mask_loss_weight,
+                    "timestamp": datetime.now().isoformat(timespec="seconds"),
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
 
     best_val_loss = float("inf")
     if args.resume:
@@ -214,11 +257,18 @@ def main():
                 by = by.to(device, non_blocking=use_amp)
                 with torch.amp.autocast("cuda", enabled=use_amp):
                     pred = model(bx)
-                    init_val_loss += criterion(pred, by).item() * bx.size(0)
+                    init_val_loss += criterion(pred, by, noisy=bx).item() * bx.size(0)
         best_val_loss = init_val_loss / len(val_ds)
         print(f"Initial resumed val loss: {best_val_loss:.4f}", flush=True)
         if best_path.resolve() != resume_path.resolve() and not best_path.exists():
             torch.save(model.state_dict(), best_path)
+            _save_meta(0, None, best_val_loss)
+
+    ema_model = None
+    if args.ema_decay > 0.0:
+        ema_model = copy.deepcopy(model).eval()
+        for p in ema_model.parameters():
+            p.requires_grad_(False)
 
     for epoch in range(1, args.epochs + 1):
         t0 = time.time()
@@ -231,16 +281,29 @@ def main():
             optimizer.zero_grad(set_to_none=True)
             with torch.amp.autocast("cuda", enabled=use_amp):
                 pred = model(bx)
-                loss = criterion(pred, by)
+                loss = criterion(pred, by, noisy=bx)
             scaler.scale(loss).backward()
+            if args.grad_clip > 0.0:
+                scaler.unscale_(optimizer)
+                torch.nn.utils.clip_grad_norm_(model.parameters(), args.grad_clip)
             scaler.step(optimizer)
             scaler.update()
+
+            if ema_model is not None:
+                d = args.ema_decay
+                with torch.no_grad():
+                    for p_ema, p in zip(ema_model.parameters(), model.parameters()):
+                        p_ema.mul_(d).add_(p, alpha=1.0 - d)
+                    for b_ema, b in zip(ema_model.buffers(), model.buffers()):
+                        b_ema.copy_(b)
+
             train_loss += loss.item() * bx.size(0)
             train_bar.set_postfix(loss=f"{loss.item():.4f}")
         train_loss /= len(train_ds)
         scheduler.step()
 
-        model.eval()
+        eval_model = ema_model if ema_model is not None else model
+        eval_model.eval()
         val_loss = 0.0
         with torch.no_grad():
             val_bar = tqdm(val_loader, desc=f"Epoch {epoch:02d}/{args.epochs:02d} [val]  ", leave=False)
@@ -248,8 +311,8 @@ def main():
                 bx = bx.to(device, non_blocking=use_amp)
                 by = by.to(device, non_blocking=use_amp)
                 with torch.amp.autocast("cuda", enabled=use_amp):
-                    pred = model(bx)
-                    v_loss = criterion(pred, by).item()
+                    pred = eval_model(bx)
+                    v_loss = criterion(pred, by, noisy=bx).item()
                 val_loss += v_loss * bx.size(0)
                 val_bar.set_postfix(loss=f"{v_loss:.4f}")
         val_loss /= len(val_ds)
@@ -257,7 +320,8 @@ def main():
         marker = ""
         if val_loss < best_val_loss:
             best_val_loss = val_loss
-            torch.save(model.state_dict(), best_path)
+            torch.save(eval_model.state_dict(), best_path)
+            _save_meta(epoch, train_loss, val_loss)
             marker = "  *saved*"
 
         print(f"Epoch {epoch:02d}/{args.epochs:02d} | train={train_loss:.4f} | val={val_loss:.4f} | {time.time() - t0:.1f}s{marker}", flush=True)

@@ -77,12 +77,22 @@ class ResUNet2DPro(nn.Module):
     Output: (B, in_channels, T)   denoised CSI matrix
     """
 
-    def __init__(self, in_channels: int = 90, base_channels: int = 48, num_heads: int = 8):
+    def __init__(
+        self,
+        in_channels: int = 90,
+        base_channels: int = 48,
+        num_heads: int = 8,
+        use_mask_channel: bool = False,
+        use_noise_gate: bool = False,
+    ):
         super().__init__()
         b = base_channels
+        self.use_mask_channel = use_mask_channel
+        self.use_noise_gate = use_noise_gate
+        in_feats = 4 if use_mask_channel else 3
 
-        # 3-channel input: [raw, dt, dc]
-        self.enc1 = ResSEBlock2D(3, b)
+        # 3-channel input: [raw, dt, dc] (+ optional 4th binary valid-packet/subcarrier mask)
+        self.enc1 = ResSEBlock2D(in_feats, b)
         self.enc2 = ResSEBlock2D(b, b * 2)
         self.enc3 = ResSEBlock2D(b * 2, b * 4, dropout=0.05)
 
@@ -92,6 +102,19 @@ class ResUNet2DPro(nn.Module):
         self.bn_pre = ResSEBlock2D(b * 4, b * 8, dropout=0.1)
         self.bn_attn = BottleneckAttention2D(b * 8, num_heads=num_heads, dropout=0.1)
         self.bn_post = ResSEBlock2D(b * 8, b * 8, dropout=0.1)
+
+        if use_noise_gate:
+            gate_hidden = max(b, 32)
+            self.noise_gate = nn.Sequential(
+                nn.AdaptiveAvgPool2d(1),
+                nn.Flatten(),
+                nn.Linear(b * 8, gate_hidden),
+                nn.SiLU(inplace=True),
+                nn.Linear(gate_hidden, 1),
+                nn.Sigmoid(),
+            )
+        else:
+            self.noise_gate = None
 
         # Decoder
         self.up3 = nn.Conv2d(b * 8, b * 4, kernel_size=1, bias=False)
@@ -106,11 +129,14 @@ class ResUNet2DPro(nn.Module):
         self.head = nn.Conv2d(b, 1, kernel_size=1)
 
     @staticmethod
-    def _build_physics_channels(x: torch.Tensor) -> torch.Tensor:
-        """Build [raw, dx/dt, dx/dc] of shape (B, 3, C, T)."""
+    def _build_physics_channels(x: torch.Tensor, use_mask_channel: bool = False) -> torch.Tensor:
+        """Build [raw, dx/dt, dx/dc] (+ optional binary valid mask) of shape (B, 3|4, C, T)."""
         raw = x.unsqueeze(1)
         dt = F.pad(raw[..., 1:] - raw[..., :-1], (1, 0))
         dc = F.pad(raw[..., 1:, :] - raw[..., :-1, :], (0, 0, 1, 0))
+        if use_mask_channel:
+            mask = (raw.abs() > 1e-5).to(raw.dtype)
+            return torch.cat([raw, dt, dc, mask], dim=1)
         return torch.cat([raw, dt, dc], dim=1)
 
     @staticmethod
@@ -120,7 +146,7 @@ class ResUNet2DPro(nn.Module):
         return torch.cat([x, skip], dim=1)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        feats = self._build_physics_channels(x)
+        feats = self._build_physics_channels(x, use_mask_channel=self.use_mask_channel)
 
         e1 = self.enc1(feats)
         e2 = self.enc2(self.pool(e1))
@@ -135,4 +161,7 @@ class ResUNet2DPro(nn.Module):
         d1 = self.dec1(self._upsample_and_cat(d2, e1, self.up1))
 
         pred_noise = self.head(d1).squeeze(1)
+        if self.noise_gate is not None:
+            gate = self.noise_gate(bn).view(-1, 1, 1)
+            pred_noise = pred_noise * gate
         return x - pred_noise
