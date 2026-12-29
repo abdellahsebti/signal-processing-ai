@@ -49,7 +49,7 @@ def main():
     parser.add_argument("--time-len", type=int, default=256)
     parser.add_argument("--fs", type=float, default=100.0)
     parser.add_argument("--seed", type=int, default=999)
-    parser.add_argument("--out", type=str, default="checkpoints/before_after_2d_full.png")
+    parser.add_argument("--out", type=str, default="results/plots/before_after_2d_full.png")
     args = parser.parse_args()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
