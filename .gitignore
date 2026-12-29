@@ -42,5 +42,5 @@ wandb/
 .idea/
 Thumbs.db
 .DS_Store
-*.mp4
+Microsoft/
 *.mp4
