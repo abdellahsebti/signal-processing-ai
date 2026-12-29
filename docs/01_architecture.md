@@ -26,12 +26,14 @@ Unlike single-channel audio or ECG, Wi-Fi CSI is a **multi-channel matrix** shap
 2. **Data & Noise Augmentation (`src/datasets/`)**:
    - **Unified cross-hardware dataset (`unified_csi.py`)**: merges `UT-HAR`, `NTU-Fi_HAR`, `NTU-Fi-HumanID`, `Widardata` BVP CSVs, and on-the-fly synthetic Wi-Fi CSI, resizing all inputs to `(90, 256)` with DC offset removal prior to normalization.
    - **Dynamic noise (`dynamic_noise=True`)** during training redraws noise each epoch; validation stays deterministic (`dynamic_noise=False`).
+   - **Hard augmentations (`--hard-aug`)**: lower AWGN floor (`−8 dB`), 5–25% packet dropout bursts, in-band fan/AC clutter (`1.0–1.8 Hz` + harmonic), mid-window AGC gain steps (`1.4×–2.2×`), 2-person overlap mixing (`30%`), and stacked "hell mode" corruption (`25%`).
 3. **Deep Learning Models (`src/models/`)**:
    - **`ResUNet1D`**: multi-channel 1D Residual U-Net baseline (`C=1` synthetic or `C=90` real).
    - **`ResUNet1DPro`**: scaled 1D Residual U-Net trained across unified multi-hardware CSI (`checkpoints/csi_unified_csi_best.pt`).
-   - **`ResUNet2D`** (`src/models/unet2d.py`): 2D Residual U-Net (`3,109,025` params at `base_channels=32`) using `Conv2d` + `GroupNorm` + `SiLU` + `SEBlock2D` to model joint subcarrier × time patterns directly.
-4. **Hybrid Loss (`src/losses/`)**:
-   - `HybridSignalLoss(time_weight=1.0, stft_weight=0.25)` combining time-domain reconstruction error with STFT magnitude fidelity.
+   - **`ResUNet2D`** (`src/models/unet2d.py`): 2D Residual U-Net (`3,109,025` params at `base_channels=32`) using `Conv2d` + `GroupNorm` + `SiLU` + `SEBlock2D` with residual noise prediction (`x - pred_noise`).
+   - **`ResUNet2DPro`** (`src/models/unet2d_pro.py`): upgraded 2D Residual U-Net adding **3-channel physics-informed inputs** (`[raw, ∂x/∂t, ∂x/∂c]`) and **`BottleneckAttention2D`** (pre-norm multi-head self-attention with 2D sinusoidal positional encoding). Trained at `base_channels=64` (`55.45 MB`).
+4. **Hybrid Loss (`src/losses/hybrid_loss.py`)**:
+   - `HybridSignalLoss` combines `time_weight * L1` + `stft_weight * MultiResSTFT` + optional `corr_weight * (1 - PearsonCorr)` (in `float32` for AMP stability) + optional `grad_weight * 2DGradientL1`.
    - Optimized with `AdamW(weight_decay=1e-4)` and `CosineAnnealingLR`, using `fp16` AMP on CUDA.
 5. **Evaluation, Stress Testing & Visualization**:
    - **`src/eval_csi.py`**: per-dataset benchmark (`UT-HAR`, `NTU-Fi_HAR`, `NTU-Fi-HumanID`, `Widardata`, `Synthetic`) comparing Raw vs. Classical DSP vs. AI model (`SNR`, `ΔSNR`, `RMSE`, `PRD%`, Pearson `corr`).

@@ -20,16 +20,17 @@ signal processing ai/
 │   ├── 03_setup_and_commands.md # Exact Windows commands (train, eval, stress test, MP4)
 │   ├── 04_wifi_csi_through_wall.md # Domain deep dive on through-wall CSI challenges
 │   ├── 05_results.md            # Verified checkpoints, training logs, and benchmark tables
-│   └── 06_math_behind_csi_filtering.md # Mathematical formulation of CSI filtering
+│   ├── 06_math_behind_csi_filtering.md # Mathematical formulation of CSI filtering
+│   └── 07_real_world_deployment_guide.md # Through-wall Wi-Fi CSI & food QC deployment guide
 ├── scripts/                     # Legacy/helper data scripts
 ├── src/
 │   ├── datasets/                # UT-HAR, NTU-Fi, Widar 3.0, unified & synthetic CSI loaders
 │   ├── dsp/                     # Clutter removal, Hampel, phase sanitization, Butterworth
-│   ├── losses/                  # HybridSignalLoss (Time + STFT magnitude)
+│   ├── losses/                  # HybridSignalLoss (Time + STFT + Corr + 2D Grad)
 │   ├── metrics/                 # SNR, ΔSNR, RMSE, PRD%, Pearson correlation
-│   ├── models/                  # ResUNet1D, ResUNet1DPro, ResUNet2D
+│   ├── models/                  # ResUNet1D, ResUNet1DPro, ResUNet2D, ResUNet2DPro
 │   ├── train.py                 # Generic 1D synthetic sanity-check trainer
-│   ├── train_csi.py             # Main CSI trainer (1D / 1D Pro / 2D, AMP, resume)
+│   ├── train_csi.py             # Main CSI trainer (1D/2D/Pro, AMP, hard-aug, resume)
 │   ├── eval_csi.py              # Per-dataset benchmark vs. classical DSP baseline
 │   ├── stress_test_csi.py       # 6-scenario extreme interference test + PNG/JSON/MP4 reel
 │   ├── animate_csi.py           # Live packet-sweeping MP4 demo on real unseen CSI

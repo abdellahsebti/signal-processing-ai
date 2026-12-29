@@ -1,0 +1,306 @@
+{
+  "checkpoint": "checkpoints\\csi_2d_pro_hardhell_best.pt",
+  "arch": "resunet2d_pro",
+  "suite": "all",
+  "results": [
+    {
+      "scenario": "extreme_awgn",
+      "label": "Extreme AWGN (-6 dB)",
+      "samples": 120,
+      "elapsed_s": 65.56,
+      "raw": {
+        "snr_db": -5.98,
+        "rmse": 1.9908,
+        "corr": 0.4493
+      },
+      "dsp": {
+        "snr_db": -5.256,
+        "delta_snr_db": 0.725,
+        "rmse": 1.8342,
+        "corr": 0.325
+      },
+      "dl": {
+        "snr_db": 5.955,
+        "delta_snr_db": 11.936,
+        "rmse": 0.5259,
+        "corr": 0.8308
+      }
+    },
+    {
+      "scenario": "inband_fan_clutter",
+      "label": "In-band Fan Clutter",
+      "samples": 120,
+      "elapsed_s": 64.39,
+      "raw": {
+        "snr_db": 3.402,
+        "rmse": 0.676,
+        "corr": 0.8279
+      },
+      "dsp": {
+        "snr_db": -0.243,
+        "delta_snr_db": -3.645,
+        "rmse": 1.0385,
+        "corr": 0.5431
+      },
+      "dl": {
+        "snr_db": 9.255,
+        "delta_snr_db": 5.853,
+        "rmse": 0.3524,
+        "corr": 0.9329
+      }
+    },
+    {
+      "scenario": "agc_step_bursts",
+      "label": "AGC Step + 12 Bursts",
+      "samples": 120,
+      "elapsed_s": 64.23,
+      "raw": {
+        "snr_db": -2.258,
+        "rmse": 1.3007,
+        "corr": 0.8081
+      },
+      "dsp": {
+        "snr_db": -1.736,
+        "delta_snr_db": 0.521,
+        "rmse": 1.2556,
+        "corr": 0.6177
+      },
+      "dl": {
+        "snr_db": 9.05,
+        "delta_snr_db": 11.307,
+        "rmse": 0.3641,
+        "corr": 0.9464
+      }
+    },
+    {
+      "scenario": "packet_dropout",
+      "label": "25% Packet Dropout",
+      "samples": 120,
+      "elapsed_s": 67.21,
+      "raw": {
+        "snr_db": 6.45,
+        "rmse": 0.4787,
+        "corr": 0.8761
+      },
+      "dsp": {
+        "snr_db": 0.566,
+        "delta_snr_db": -5.885,
+        "rmse": 0.9543,
+        "corr": 0.4841
+      },
+      "dl": {
+        "snr_db": 8.389,
+        "delta_snr_db": 1.939,
+        "rmse": 0.3874,
+        "corr": 0.919
+      }
+    },
+    {
+      "scenario": "two_person_overlap",
+      "label": "2-Person Overlap",
+      "samples": 120,
+      "elapsed_s": 82.21,
+      "raw": {
+        "snr_db": 1.393,
+        "rmse": 0.852,
+        "corr": 0.7622
+      },
+      "dsp": {
+        "snr_db": -0.905,
+        "delta_snr_db": -2.298,
+        "rmse": 1.1198,
+        "corr": 0.5095
+      },
+      "dl": {
+        "snr_db": 3.925,
+        "delta_snr_db": 2.532,
+        "rmse": 0.64,
+        "corr": 0.7867
+      }
+    },
+    {
+      "scenario": "full_hell_mode",
+      "label": "FULL HELL MODE",
+      "samples": 120,
+      "elapsed_s": 87.22,
+      "raw": {
+        "snr_db": -9.798,
+        "rmse": 3.0974,
+        "corr": 0.36
+      },
+      "dsp": {
+        "snr_db": -8.789,
+        "delta_snr_db": 1.009,
+        "rmse": 2.7618,
+        "corr": 0.2397
+      },
+      "dl": {
+        "snr_db": 2.676,
+        "delta_snr_db": 12.474,
+        "rmse": 0.7454,
+        "corr": 0.6741
+      }
+    },
+    {
+      "scenario": "clean_passthrough",
+      "label": "Clean Pass-Through",
+      "samples": 120,
+      "elapsed_s": 65.86,
+      "raw": {
+        "snr_db": 119.998,
+        "rmse": 0.0,
+        "corr": 1.0
+      },
+      "dsp": {
+        "snr_db": 2.195,
+        "delta_snr_db": -117.803,
+        "rmse": 0.796,
+        "corr": 0.6666
+      },
+      "dl": {
+        "snr_db": 39.473,
+        "delta_snr_db": -80.525,
+        "rmse": 0.0122,
+        "corr": 0.9999
+      }
+    },
+    {
+      "scenario": "dead_subcarriers_30pct",
+      "label": "30% Dead Subcarriers",
+      "samples": 120,
+      "elapsed_s": 65.24,
+      "raw": {
+        "snr_db": 3.317,
+        "rmse": 0.6856,
+        "corr": 0.7463
+      },
+      "dsp": {
+        "snr_db": 0.676,
+        "delta_snr_db": -2.642,
+        "rmse": 0.9324,
+        "corr": 0.5069
+      },
+      "dl": {
+        "snr_db": 5.444,
+        "delta_snr_db": 2.127,
+        "rmse": 0.5449,
+        "corr": 0.8324
+      }
+    },
+    {
+      "scenario": "ble_chirp_jammer",
+      "label": "BLE Chirp Jammer",
+      "samples": 120,
+      "elapsed_s": 64.53,
+      "raw": {
+        "snr_db": 1.683,
+        "rmse": 0.8239,
+        "corr": 0.7716
+      },
+      "dsp": {
+        "snr_db": -0.561,
+        "delta_snr_db": -2.243,
+        "rmse": 1.0753,
+        "corr": 0.5269
+      },
+      "dl": {
+        "snr_db": 7.525,
+        "delta_snr_db": 5.843,
+        "rmse": 0.4328,
+        "corr": 0.8945
+      }
+    },
+    {
+      "scenario": "extreme_dropout_50pct",
+      "label": "50% Packet Dropout",
+      "samples": 120,
+      "elapsed_s": 64.84,
+      "raw": {
+        "snr_db": 3.097,
+        "rmse": 0.701,
+        "corr": 0.7194
+      },
+      "dsp": {
+        "snr_db": -0.514,
+        "delta_snr_db": -3.611,
+        "rmse": 1.0737,
+        "corr": 0.3344
+      },
+      "dl": {
+        "snr_db": 4.269,
+        "delta_snr_db": 1.171,
+        "rmse": 0.614,
+        "corr": 0.7908
+      }
+    },
+    {
+      "scenario": "saturation_clipping",
+      "label": "ADC Saturation Clip",
+      "samples": 120,
+      "elapsed_s": 64.42,
+      "raw": {
+        "snr_db": 3.17,
+        "rmse": 0.6956,
+        "corr": 0.7452
+      },
+      "dsp": {
+        "snr_db": 0.522,
+        "delta_snr_db": -2.648,
+        "rmse": 0.9464,
+        "corr": 0.5249
+      },
+      "dl": {
+        "snr_db": 5.805,
+        "delta_snr_db": 2.636,
+        "rmse": 0.5174,
+        "corr": 0.8532
+      }
+    },
+    {
+      "scenario": "triple_overlap_crowd",
+      "label": "3-Person Crowd",
+      "samples": 120,
+      "elapsed_s": 64.48,
+      "raw": {
+        "snr_db": 0.227,
+        "rmse": 0.9753,
+        "corr": 0.7161
+      },
+      "dsp": {
+        "snr_db": -1.592,
+        "delta_snr_db": -1.818,
+        "rmse": 1.2102,
+        "corr": 0.4757
+      },
+      "dl": {
+        "snr_db": 3.678,
+        "delta_snr_db": 3.452,
+        "rmse": 0.6589,
+        "corr": 0.7683
+      }
+    },
+    {
+      "scenario": "ultra_hell_mode",
+      "label": "ULTRA HELL MODE",
+      "samples": 120,
+      "elapsed_s": 64.28,
+      "raw": {
+        "snr_db": -11.091,
+        "rmse": 3.5883,
+        "corr": 0.1707
+      },
+      "dsp": {
+        "snr_db": -9.763,
+        "delta_snr_db": 1.328,
+        "rmse": 3.0808,
+        "corr": 0.1233
+      },
+      "dl": {
+        "snr_db": 0.653,
+        "delta_snr_db": 11.744,
+        "rmse": 0.9324,
+        "corr": 0.4415
+      }
+    }
+  ]
+}

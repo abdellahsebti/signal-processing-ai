@@ -1,0 +1,144 @@
+{
+  "checkpoint": "checkpoints\\csi_2d_pro_best.pt",
+  "arch": "resunet2d_pro",
+  "results": [
+    {
+      "scenario": "extreme_awgn",
+      "label": "Extreme AWGN (-6 dB)",
+      "samples": 120,
+      "elapsed_s": 105.95,
+      "raw": {
+        "snr_db": -5.98,
+        "rmse": 1.9908,
+        "corr": 0.4493
+      },
+      "dsp": {
+        "snr_db": -5.256,
+        "delta_snr_db": 0.725,
+        "rmse": 1.8342,
+        "corr": 0.325
+      },
+      "dl": {
+        "snr_db": 5.874,
+        "delta_snr_db": 11.855,
+        "rmse": 0.5297,
+        "corr": 0.8295
+      }
+    },
+    {
+      "scenario": "inband_fan_clutter",
+      "label": "In-band Fan Clutter",
+      "samples": 120,
+      "elapsed_s": 97.55,
+      "raw": {
+        "snr_db": 3.402,
+        "rmse": 0.676,
+        "corr": 0.8279
+      },
+      "dsp": {
+        "snr_db": -0.243,
+        "delta_snr_db": -3.645,
+        "rmse": 1.0385,
+        "corr": 0.5431
+      },
+      "dl": {
+        "snr_db": 8.68,
+        "delta_snr_db": 5.278,
+        "rmse": 0.3749,
+        "corr": 0.9246
+      }
+    },
+    {
+      "scenario": "agc_step_bursts",
+      "label": "AGC Step + 12 Bursts",
+      "samples": 120,
+      "elapsed_s": 99.86,
+      "raw": {
+        "snr_db": -2.258,
+        "rmse": 1.3007,
+        "corr": 0.8081
+      },
+      "dsp": {
+        "snr_db": -1.736,
+        "delta_snr_db": 0.521,
+        "rmse": 1.2556,
+        "corr": 0.6177
+      },
+      "dl": {
+        "snr_db": 10.428,
+        "delta_snr_db": 12.686,
+        "rmse": 0.3036,
+        "corr": 0.9536
+      }
+    },
+    {
+      "scenario": "packet_dropout",
+      "label": "25% Packet Dropout",
+      "samples": 120,
+      "elapsed_s": 97.95,
+      "raw": {
+        "snr_db": 6.45,
+        "rmse": 0.4787,
+        "corr": 0.8761
+      },
+      "dsp": {
+        "snr_db": 0.566,
+        "delta_snr_db": -5.885,
+        "rmse": 0.9543,
+        "corr": 0.4841
+      },
+      "dl": {
+        "snr_db": 8.746,
+        "delta_snr_db": 2.296,
+        "rmse": 0.3736,
+        "corr": 0.9245
+      }
+    },
+    {
+      "scenario": "two_person_overlap",
+      "label": "2-Person Overlap",
+      "samples": 120,
+      "elapsed_s": 96.92,
+      "raw": {
+        "snr_db": 1.393,
+        "rmse": 0.852,
+        "corr": 0.7622
+      },
+      "dsp": {
+        "snr_db": -0.905,
+        "delta_snr_db": -2.298,
+        "rmse": 1.1198,
+        "corr": 0.5095
+      },
+      "dl": {
+        "snr_db": 3.771,
+        "delta_snr_db": 2.378,
+        "rmse": 0.6518,
+        "corr": 0.7789
+      }
+    },
+    {
+      "scenario": "full_hell_mode",
+      "label": "FULL HELL MODE",
+      "samples": 120,
+      "elapsed_s": 97.68,
+      "raw": {
+        "snr_db": -9.798,
+        "rmse": 3.0974,
+        "corr": 0.36
+      },
+      "dsp": {
+        "snr_db": -8.789,
+        "delta_snr_db": 1.009,
+        "rmse": 2.7618,
+        "corr": 0.2397
+      },
+      "dl": {
+        "snr_db": 2.479,
+        "delta_snr_db": 12.277,
+        "rmse": 0.7628,
+        "corr": 0.6642
+      }
+    }
+  ]
+}

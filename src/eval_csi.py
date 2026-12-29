@@ -25,9 +25,12 @@ from src.metrics.signal_metrics import compute_metrics
 from src.models.unet1d import ResUNet1D
 from src.models.unet1d_pro import ResUNet1DPro
 from src.models.unet2d import ResUNet2D
+from src.models.unet2d_pro import ResUNet2DPro
 
 
 def _build_model(arch: str, in_channels: int, base_channels: int, device: torch.device) -> torch.nn.Module:
+    if arch == "resunet2d_pro":
+        return ResUNet2DPro(in_channels=in_channels, base_channels=base_channels).to(device)
     if arch == "resunet2d":
         return ResUNet2D(in_channels=in_channels, base_channels=base_channels).to(device)
     if arch == "resunet1d_pro":
@@ -155,7 +158,7 @@ def _print_table(results: list[dict], arch: str, checkpoint: str, skip_dsp: bool
 def main() -> None:
     parser = argparse.ArgumentParser(description="Benchmark trained CSI models per dataset vs Classical DSP.")
     parser.add_argument("--checkpoint", type=str, required=True)
-    parser.add_argument("--arch", choices=["resunet2d", "resunet1d_pro", "resunet1d"], required=True)
+    parser.add_argument("--arch", choices=["resunet2d_pro", "resunet2d", "resunet1d_pro", "resunet1d"], required=True)
     parser.add_argument("--base-channels", type=int, default=32)
     parser.add_argument("--target-channels", type=int, default=90)
     parser.add_argument("--time-len", type=int, default=256)

@@ -42,9 +42,12 @@ from src.metrics.signal_metrics import compute_metrics
 from src.models.unet1d import ResUNet1D
 from src.models.unet1d_pro import ResUNet1DPro
 from src.models.unet2d import ResUNet2D
+from src.models.unet2d_pro import ResUNet2DPro
 
 
 def _build_model(arch: str, in_channels: int, base_channels: int, device: torch.device) -> torch.nn.Module:
+    if arch == "resunet2d_pro":
+        return ResUNet2DPro(in_channels=in_channels, base_channels=base_channels).to(device)
     if arch == "resunet2d":
         return ResUNet2D(in_channels=in_channels, base_channels=base_channels).to(device)
     if arch == "resunet1d_pro":
@@ -112,15 +115,46 @@ def _add_packet_dropout(rng: np.random.Generator, sig: np.ndarray, drop_frac: fl
     return out.astype(np.float32)
 
 
+def _add_dead_subcarriers(rng: np.random.Generator, sig: np.ndarray, dead_frac: float = 0.30) -> np.ndarray:
+    c, _ = sig.shape
+    out = sig.copy()
+    target = max(1, int(c * dead_frac))
+    dead = 0
+    while dead < target:
+        band = int(rng.integers(3, 10))
+        start = int(rng.integers(0, max(1, c - band)))
+        out[start:start + band, :] = 0.0
+        dead += band
+    return out.astype(np.float32)
+
+
+def _add_chirp_jammer(rng: np.random.Generator, sig: np.ndarray, fs: float, amp: float = 0.90) -> np.ndarray:
+    c, t = sig.shape
+    tt = np.arange(t, dtype=np.float32) / fs
+    f0 = float(rng.uniform(0.5, 2.0))
+    f1 = float(rng.uniform(18.0, 40.0))
+    dur = max(float(tt[-1]), 1e-6)
+    phase = 2.0 * np.pi * (f0 * tt + 0.5 * (f1 - f0) * (tt ** 2) / dur) + float(rng.uniform(0, 2 * np.pi))
+    spatial = np.cos(np.linspace(0.0, 4.0 * np.pi, c, dtype=np.float32) + float(rng.uniform(0, np.pi)))
+    return (sig + amp * np.outer(spatial, np.sin(phase))).astype(np.float32)
+
+
+def _add_saturation_clip(sig: np.ndarray, gain: float = 2.6, limit: float = 1.1) -> np.ndarray:
+    return np.clip(sig * gain, -limit, limit).astype(np.float32)
+
+
 def _corrupt(
     scenario: str,
     rng: np.random.Generator,
     clean: np.ndarray,
     other_person: np.ndarray,
+    third_person: np.ndarray,
     fs: float,
 ) -> np.ndarray:
     noisy = clean.copy()
-    if scenario == "extreme_awgn":
+    if scenario == "clean_passthrough":
+        pass
+    elif scenario == "extreme_awgn":
         noisy = _add_awgn_snr(rng, noisy, target_snr_db=-6.0)
     elif scenario == "inband_fan_clutter":
         noisy = _add_inband_fan(rng, noisy, fs=fs, amp=0.95)
@@ -138,13 +172,36 @@ def _corrupt(
         noisy = _add_agc_step_and_bursts(rng, noisy, step_gain=1.8, n_spikes=10)
         noisy = _add_packet_dropout(rng, noisy, drop_frac=0.15)
         noisy = _add_awgn_snr(rng, noisy, target_snr_db=-4.0)
+    elif scenario == "dead_subcarriers_30pct":
+        noisy = _add_dead_subcarriers(rng, noisy, dead_frac=0.30)
+        noisy = _add_awgn_snr(rng, noisy, target_snr_db=6.0)
+    elif scenario == "ble_chirp_jammer":
+        noisy = _add_chirp_jammer(rng, noisy, fs=fs, amp=0.90)
+        noisy = _add_awgn_snr(rng, noisy, target_snr_db=4.0)
+    elif scenario == "extreme_dropout_50pct":
+        noisy = _add_packet_dropout(rng, noisy, drop_frac=0.50)
+        noisy = _add_awgn_snr(rng, noisy, target_snr_db=8.0)
+    elif scenario == "saturation_clipping":
+        noisy = _add_agc_step_and_bursts(rng, noisy, step_gain=1.9, n_spikes=10)
+        noisy = _add_saturation_clip(noisy, gain=2.6, limit=1.1)
+    elif scenario == "triple_overlap_crowd":
+        noisy = noisy + 0.60 * other_person + 0.45 * third_person
+        noisy = _add_awgn_snr(rng, noisy, target_snr_db=6.0)
+    elif scenario == "ultra_hell_mode":
+        noisy = noisy + 0.50 * other_person
+        noisy = _add_chirp_jammer(rng, noisy, fs=fs, amp=0.80)
+        noisy = _add_dead_subcarriers(rng, noisy, dead_frac=0.20)
+        noisy = _add_agc_step_and_bursts(rng, noisy, step_gain=2.0, n_spikes=15)
+        noisy = _add_saturation_clip(noisy, gain=1.8, limit=2.2)
+        noisy = _add_packet_dropout(rng, noisy, drop_frac=0.30)
+        noisy = _add_awgn_snr(rng, noisy, target_snr_db=-8.0)
     else:
         raise ValueError(f"Unknown scenario: {scenario}")
 
     return (noisy - noisy.mean(axis=-1, keepdims=True)).astype(np.float32)
 
 
-SCENARIOS = [
+STANDARD_SCENARIOS = [
     ("extreme_awgn", "Extreme AWGN (-6 dB)"),
     ("inband_fan_clutter", "In-band Fan Clutter"),
     ("agc_step_bursts", "AGC Step + 12 Bursts"),
@@ -152,6 +209,18 @@ SCENARIOS = [
     ("two_person_overlap", "2-Person Overlap"),
     ("full_hell_mode", "FULL HELL MODE"),
 ]
+
+HARD_HELL_SCENARIOS = [
+    ("clean_passthrough", "Clean Pass-Through"),
+    ("dead_subcarriers_30pct", "30% Dead Subcarriers"),
+    ("ble_chirp_jammer", "BLE Chirp Jammer"),
+    ("extreme_dropout_50pct", "50% Packet Dropout"),
+    ("saturation_clipping", "ADC Saturation Clip"),
+    ("triple_overlap_crowd", "3-Person Crowd"),
+    ("ultra_hell_mode", "ULTRA HELL MODE"),
+]
+
+SCENARIOS = STANDARD_SCENARIOS
 
 
 def _save_summary_plot(
@@ -423,7 +492,7 @@ def _save_stress_video(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run extreme-interference stress tests on real unseen UT-HAR CSI.")
     parser.add_argument("--checkpoint", type=str, default="checkpoints/csi_unified_2d_best.pt")
-    parser.add_argument("--arch", choices=["resunet2d", "resunet1d_pro", "resunet1d"], default="resunet2d")
+    parser.add_argument("--arch", choices=["resunet2d_pro", "resunet2d", "resunet1d_pro", "resunet1d"], default="resunet2d")
     parser.add_argument("--base-channels", type=int, default=32)
     parser.add_argument("--ut-har-test", type=str, default="")
     parser.add_argument("--num-samples", type=int, default=60, help="Unseen test samples per scenario.")
@@ -432,6 +501,12 @@ def main() -> None:
     parser.add_argument("--fs", type=float, default=100.0)
     parser.add_argument("--seed", type=int, default=2026)
     parser.add_argument("--fps", type=int, default=24)
+    parser.add_argument(
+        "--suite",
+        choices=["standard", "hard_hell", "all"],
+        default="standard",
+        help="Stress test suite: standard (6), hard_hell (6 Tier-2 brutal), or all (12).",
+    )
     parser.add_argument("--no-video", action="store_true", help="Skip MP4 reel generation.")
     parser.add_argument("--no-show", action="store_true", help="Do not auto-open the saved MP4 after rendering.")
     args = parser.parse_args()
@@ -463,6 +538,7 @@ def main() -> None:
     n = min(args.num_samples, len(ds))
     clean_samples = [_center_norm(ds[i][1].numpy()) for i in range(n)]
     other_samples = [_center_norm(ds[(i + len(ds) // 2) % len(ds)][1].numpy()) for i in range(n)]
+    third_samples = [_center_norm(ds[(i + len(ds) // 3) % len(ds)][1].numpy()) for i in range(n)]
 
     model = _build_model(args.arch, args.target_channels, args.base_channels, device)
     model.load_state_dict(torch.load(ckpt_path, map_location=device, weights_only=True))
@@ -472,16 +548,26 @@ def main() -> None:
     hell_example = None
     video_examples: list[tuple[str, np.ndarray, np.ndarray, np.ndarray, np.ndarray]] = []
 
-    print(f"\nRunning 6 stress tests on {n} unseen UT-HAR samples each...\n", flush=True)
+    if args.suite == "standard":
+        scenarios = STANDARD_SCENARIOS
+    elif args.suite == "hard_hell":
+        scenarios = HARD_HELL_SCENARIOS
+    else:
+        scenarios = STANDARD_SCENARIOS + HARD_HELL_SCENARIOS
+
+    print(f"\nRunning {len(scenarios)} stress tests ({args.suite}) on {n} unseen UT-HAR samples each...\n", flush=True)
     header = f"{'Scenario':<24} | {'Raw SNR':>8} | {'DSP dSNR':>8} {'DSP r':>6} | {'DL SNR':>8} {'DL dSNR':>8} {'DL RMSE':>8} {'DL r':>6}"
     print(header)
     print("-" * len(header))
 
-    for s_idx, (key, label) in enumerate(SCENARIOS):
+    for s_idx, (key, label) in enumerate(scenarios):
         t0 = time.time()
         rng = np.random.default_rng(args.seed + s_idx * 1000)
 
-        noisy_list = [_corrupt(key, rng, clean_samples[i], other_samples[i], args.fs) for i in range(n)]
+        noisy_list = [
+            _corrupt(key, rng, clean_samples[i], other_samples[i], third_samples[i], args.fs)
+            for i in range(n)
+        ]
         noisy_batch = torch.from_numpy(np.stack(noisy_list, axis=0)).to(device)
 
         with torch.no_grad():
@@ -515,7 +601,9 @@ def main() -> None:
 
             if i == 0:
                 video_examples.append((label, x, d, p, c))
-            if key == "full_hell_mode" and i == 0:
+            if key == "ultra_hell_mode" and i == 0:
+                hell_example = (x, d, p, c)
+            elif key == "full_hell_mode" and i == 0 and hell_example is None:
                 hell_example = (x, d, p, c)
 
         r_snr = float(np.mean(raw_snrs))
@@ -536,10 +624,11 @@ def main() -> None:
         print(f"{label:<24} | {r_snr:>+8.2f} | {d_snr - r_snr:>+8.2f} {row['dsp']['corr']:>6.3f} | "
               f"{l_snr:>+8.2f} {l_snr - r_snr:>+8.2f} {row['dl']['rmse']:>8.4f} {row['dl']['corr']:>6.3f}", flush=True)
 
-    out_json = Path("checkpoints") / f"stress_test_{args.arch}.json"
-    out_png = Path("checkpoints") / f"stress_test_{args.arch}.png"
-    out_mp4 = Path("checkpoints") / f"stress_test_{args.arch}.mp4"
-    out_json.write_text(json.dumps({"checkpoint": str(ckpt_path), "arch": args.arch, "results": results}, indent=2), encoding="utf-8")
+    suffix = "" if args.suite == "standard" else f"_{args.suite}"
+    out_json = Path("checkpoints") / f"stress_test_{args.arch}{suffix}.json"
+    out_png = Path("checkpoints") / f"stress_test_{args.arch}{suffix}.png"
+    out_mp4 = Path("checkpoints") / f"stress_test_{args.arch}{suffix}.mp4"
+    out_json.write_text(json.dumps({"checkpoint": str(ckpt_path), "arch": args.arch, "suite": args.suite, "results": results}, indent=2), encoding="utf-8")
 
     if hell_example is not None:
         _save_summary_plot(results, hell_example, args.arch, args.fs, out_png)

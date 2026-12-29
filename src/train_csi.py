@@ -25,6 +25,7 @@ from src.metrics.signal_metrics import compute_metrics
 from src.models.unet1d import ResUNet1D
 from src.models.unet1d_pro import ResUNet1DPro
 from src.models.unet2d import ResUNet2D
+from src.models.unet2d_pro import ResUNet2DPro
 
 
 def select_device(require_cuda: bool) -> torch.device:
@@ -87,7 +88,7 @@ def main():
         default=0,
         help="Optional cap on Widar samples per split (0 = use all Widar CSVs).",
     )
-    parser.add_argument("--arch", choices=["resunet1d", "resunet1d_pro", "resunet2d"], default="resunet1d_pro")
+    parser.add_argument("--arch", choices=["resunet1d", "resunet1d_pro", "resunet2d", "resunet2d_pro"], default="resunet1d_pro")
     parser.add_argument("--epochs", type=int, default=20)
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--lr", type=float, default=1e-3)
@@ -96,6 +97,9 @@ def main():
     parser.add_argument("--out", type=str, default="", help="Optional output checkpoint path (defaults to checkpoints/csi_<mode>_best.pt).")
     parser.add_argument("--num-workers", type=int, default=0, help="Use 0 on Windows if multiprocessing is slow.")
     parser.add_argument("--require-cuda", action="store_true", help="Fail immediately if CUDA is unavailable.")
+    parser.add_argument("--hard-aug", action="store_true", help="Enable hard corruptions (dropout, fan clutter, AGC step, 2-person overlap, hell stack).")
+    parser.add_argument("--corr-weight", type=float, default=0.0, help="Weight for Pearson correlation shape loss (1 - r).")
+    parser.add_argument("--grad-weight", type=float, default=0.0, help="Weight for 2D time+subcarrier gradient edge loss.")
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
 
@@ -120,6 +124,7 @@ def main():
             fs=args.fs,
             seed=args.seed,
             dynamic_noise=True,
+            hard_aug=args.hard_aug,
         )
         val_ds = UnifiedCSIDataset(
             ut_har_path=args.ut_har_val,
@@ -132,6 +137,7 @@ def main():
             fs=args.fs,
             seed=args.seed + 1_000_000,
             dynamic_noise=False,
+            hard_aug=args.hard_aug,
         )
         in_channels = args.target_channels
         fs = args.fs
@@ -166,13 +172,21 @@ def main():
 
     if args.arch == "resunet1d_pro":
         model = ResUNet1DPro(in_channels=in_channels, base_channels=args.base_channels).to(device)
+    elif args.arch == "resunet2d_pro":
+        model = ResUNet2DPro(in_channels=in_channels, base_channels=args.base_channels).to(device)
     elif args.arch == "resunet2d":
         model = ResUNet2D(in_channels=in_channels, base_channels=args.base_channels).to(device)
     else:
         model = ResUNet1D(in_channels=in_channels, base_channels=args.base_channels).to(device)
     print(f"{args.arch} parameters: {sum(p.numel() for p in model.parameters()):,}", flush=True)
 
-    criterion = HybridSignalLoss(time_weight=1.0, stft_weight=0.25)
+    criterion = HybridSignalLoss(
+        time_weight=1.0,
+        stft_weight=0.25,
+        corr_weight=args.corr_weight,
+        grad_weight=args.grad_weight,
+    )
+    print(f"Loss weights -> time=1.0 | stft=0.25 | corr={args.corr_weight} | grad={args.grad_weight}", flush=True)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=args.epochs)
     scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
@@ -278,7 +292,7 @@ def main():
     print(f"\n=== Wi-Fi CSI Validation Benchmark ({args.mode}) ===", flush=True)
     print(f"Raw CSI        | SNR={raw_m['snr_out_db']:+6.2f} dB | RMSE={raw_m['rmse']:.4f} | Corr={raw_m['corr']:.4f}", flush=True)
     print(f"Classical DSP  | SNR={dsp_m['snr_out_db']:+6.2f} dB (dSNR={dsp_m['delta_snr_db']:+5.2f} dB) | RMSE={dsp_m['rmse']:.4f} | Corr={dsp_m['corr']:.4f}", flush=True)
-    print(f"ResUNet1D (DL) | SNR={dl_m['snr_out_db']:+6.2f} dB (dSNR={dl_m['delta_snr_db']:+5.2f} dB) | RMSE={dl_m['rmse']:.4f} | Corr={dl_m['corr']:.4f}", flush=True)
+    print(f"{args.arch:<14} | SNR={dl_m['snr_out_db']:+6.2f} dB (dSNR={dl_m['delta_snr_db']:+5.2f} dB) | RMSE={dl_m['rmse']:.4f} | Corr={dl_m['corr']:.4f}", flush=True)
     print(f"Best checkpoint -> {best_path}", flush=True)
 
 

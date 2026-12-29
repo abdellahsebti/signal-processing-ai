@@ -17,16 +17,26 @@ pip install imageio-ffmpeg
 
 ## 2. Training Commands
 
-### A. Unified Cross-Hardware `ResUNet2D` (3.11M params, `fp16` AMP)
+### A. Upgraded `ResUNet2DPro` (`base_channels=64`, global bottleneck self-attention)
 ```powershell
-python -m src.train_csi --mode unified_csi --arch resunet2d --epochs 60 --batch-size 32 --require-cuda --out checkpoints\csi_unified_2d_best.pt
-```
-Resume from checkpoint:
-```powershell
-python -m src.train_csi --mode unified_csi --arch resunet2d --resume checkpoints\csi_unified_2d_best.pt --epochs 60 --batch-size 32 --require-cuda
+# Stage 1 — Train from scratch (faster real-CSI focus)
+python -m src.train_csi --mode unified_csi --arch resunet2d_pro --base-channels 64 --widar-max 2000 --synthetic-mix 4000 --lr 1e-3 --epochs 25 --batch-size 16 --require-cuda --out checkpoints\csi_2d_pro_stage1.pt
+
+# Stage 2 / 3 — Continue training with --hard-aug and shape/edge loss
+python -m src.train_csi --mode unified_csi --arch resunet2d_pro --base-channels 64 --resume checkpoints\csi_2d_pro_best.pt --out checkpoints\csi_2d_pro_stage3.pt --widar-max 0 --synthetic-mix 4000 --hard-aug --corr-weight 0.15 --grad-weight 0.05 --lr 1e-4 --epochs 15 --batch-size 16 --require-cuda
+
+# Evaluate ResUNet2DPro (must match --base-channels 64)
+python -m src.stress_test_csi --checkpoint checkpoints\csi_2d_pro_best.pt --arch resunet2d_pro --base-channels 64 --num-samples 120
 ```
 
-### B. Unified Cross-Hardware `ResUNet1DPro`
+### B. Unified Cross-Hardware `ResUNet2D` (`base_channels=32`, 3.11M params)
+```powershell
+python -m src.train_csi --mode unified_csi --arch resunet2d --base-channels 32 --epochs 60 --batch-size 32 --require-cuda --out checkpoints\csi_unified_2d_best.pt
+# Fine-tune with --hard-aug:
+python -m src.train_csi --mode unified_csi --arch resunet2d --base-channels 32 --resume checkpoints\csi_unified_2d_best.pt --out checkpoints\csi_unified_2d_hard_best.pt --widar-max 0 --synthetic-mix 4000 --hard-aug --lr 3e-4 --epochs 15 --batch-size 32 --require-cuda
+```
+
+### C. Unified Cross-Hardware `ResUNet1DPro`
 ```powershell
 python -m src.train_csi --mode unified_csi --arch resunet1d_pro --epochs 80 --batch-size 32 --require-cuda --out checkpoints\csi_unified_csi_best.pt
 ```
