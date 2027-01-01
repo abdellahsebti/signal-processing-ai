@@ -1,0 +1,13 @@
+{
+  "checkpoint": "checkpoints\\csi_2d_pro_stage5_best.pt",
+  "arch": "resunet2d_pro",
+  "epoch": 78,
+  "train_loss": 0.486213,
+  "val_loss": 0.509416,
+  "ema_decay": 0.995,
+  "grad_clip": 1.0,
+  "mask_channel": false,
+  "noise_gate": false,
+  "mask_loss_weight": 2.0,
+  "timestamp": "2026-12-30T13:10:20"
+}

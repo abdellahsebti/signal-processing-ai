@@ -1,0 +1,138 @@
+{
+  "checkpoint": "checkpoints\\csi_2d_pro_stage5_best.pt",
+  "arch": "resunet2d_pro",
+  "seed": 999,
+  "max_samples": 250,
+  "results": [
+    {
+      "dataset": "UT-HAR (test)",
+      "samples": 250,
+      "total_available": 500,
+      "elapsed_s": 232.68,
+      "raw": {
+        "snr_db": 1.6932,
+        "rmse": 0.9096,
+        "prd_pct": 90.96,
+        "corr": 0.7497
+      },
+      "dl": {
+        "snr_db": 9.7992,
+        "delta_snr_db": 8.106,
+        "rmse": 0.3451,
+        "prd_pct": 34.51,
+        "corr": 0.9283
+      },
+      "dsp": {
+        "snr_db": -0.2113,
+        "delta_snr_db": -1.9045,
+        "rmse": 1.0606,
+        "prd_pct": 106.06,
+        "corr": 0.5688
+      }
+    },
+    {
+      "dataset": "NTU-Fi_HAR",
+      "samples": 250,
+      "total_available": 264,
+      "elapsed_s": 213.87,
+      "raw": {
+        "snr_db": 1.9493,
+        "rmse": 0.8717,
+        "prd_pct": 87.17,
+        "corr": 0.7608
+      },
+      "dl": {
+        "snr_db": 10.0564,
+        "delta_snr_db": 8.1071,
+        "rmse": 0.3291,
+        "prd_pct": 32.91,
+        "corr": 0.9381
+      },
+      "dsp": {
+        "snr_db": -0.1148,
+        "delta_snr_db": -2.0641,
+        "rmse": 1.0479,
+        "prd_pct": 104.79,
+        "corr": 0.584
+      }
+    },
+    {
+      "dataset": "NTU-Fi-HumanID",
+      "samples": 250,
+      "total_available": 546,
+      "elapsed_s": 212.74,
+      "raw": {
+        "snr_db": 1.7133,
+        "rmse": 0.9049,
+        "prd_pct": 90.49,
+        "corr": 0.7504
+      },
+      "dl": {
+        "snr_db": 10.3739,
+        "delta_snr_db": 8.6606,
+        "rmse": 0.317,
+        "prd_pct": 31.7,
+        "corr": 0.9434
+      },
+      "dsp": {
+        "snr_db": -0.9881,
+        "delta_snr_db": -2.7014,
+        "rmse": 1.1447,
+        "prd_pct": 114.47,
+        "corr": 0.4688
+      }
+    },
+    {
+      "dataset": "Widardata (test)",
+      "samples": 250,
+      "total_available": 250,
+      "elapsed_s": 215.22,
+      "raw": {
+        "snr_db": 1.4021,
+        "rmse": 0.9378,
+        "prd_pct": 93.78,
+        "corr": 0.74
+      },
+      "dl": {
+        "snr_db": 9.9208,
+        "delta_snr_db": 8.5188,
+        "rmse": 0.3228,
+        "prd_pct": 32.28,
+        "corr": 0.9517
+      },
+      "dsp": {
+        "snr_db": -0.0772,
+        "delta_snr_db": -1.4792,
+        "rmse": 1.0502,
+        "prd_pct": 105.02,
+        "corr": 0.6465
+      }
+    },
+    {
+      "dataset": "Synthetic",
+      "samples": 250,
+      "total_available": 250,
+      "elapsed_s": 211.34,
+      "raw": {
+        "snr_db": 2.3112,
+        "rmse": 0.846,
+        "prd_pct": 84.6,
+        "corr": 0.7734
+      },
+      "dl": {
+        "snr_db": 26.1337,
+        "delta_snr_db": 23.8225,
+        "rmse": 0.0532,
+        "prd_pct": 5.32,
+        "corr": 0.9984
+      },
+      "dsp": {
+        "snr_db": 3.1271,
+        "delta_snr_db": 0.816,
+        "rmse": 0.762,
+        "prd_pct": 76.2,
+        "corr": 0.7454
+      }
+    }
+  ]
+}
